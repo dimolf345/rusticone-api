@@ -11,10 +11,9 @@ export function createUploadRouter(dependencies: IUploadRouterDependencies = {})
   const router = Router();
   const controller = new UploadController(dependencies.service);
 
-  router.use(authMiddleware);
-
   router.post(
     "/temp",
+    authMiddleware,
     isAdminMiddleware,
     uploadImages,
     asyncHandler(controller.uploadTemp)
