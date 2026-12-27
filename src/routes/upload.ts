@@ -19,7 +19,7 @@ export function createUploadRouter(dependencies: IUploadRouterDependencies = {})
     asyncHandler(controller.uploadTemp)
   );
 
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV === "development") {
     router.get(
       "/temp-catering/:filename",
       asyncHandler(controller.getTempImage)
