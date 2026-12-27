@@ -16,6 +16,7 @@ import { SessionModel } from "../../models/session.js";
 import { UserModel, type UserDocument } from "../../models/user.js";
 import { generateAccessToken } from "../../utils/jwt.js";
 import { createProductsRouter } from "../product.js";
+import { createTestAdminUser, createTestProduct } from "./test-utils/index.js";
 
 const PRODUCT_TEST_PREFIX = "product-route-test-";
 const UPLOAD_KEY_PREFIX = "temp_images:";
@@ -102,16 +103,7 @@ describe("Product routes", () => {
     });
 
     test("POST /api/products - creates a product for an admin user", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
         const response = await fetch(baseUrl, {
             method: "POST",
@@ -146,27 +138,13 @@ describe("Product routes", () => {
     });
 
     test("GET /api/products - returns a paginated product list", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
-        await ProductModel.create({
+        await createTestProduct({
             name: `${PRODUCT_TEST_PREFIX}list-item`,
             basePrice: 9.99,
-            size: [1],
-            categories: ["Pizza"],
-            available: true,
             productImages: ["https://example.com/list.png"],
-            description: "List item",
-            suggestedQuantity: 1,
-            addons: []
+            description: "List item"
         });
 
         const response = await fetch(`${baseUrl}?name=${encodeURIComponent(`${PRODUCT_TEST_PREFIX}list-item`)}`, {
@@ -186,27 +164,14 @@ describe("Product routes", () => {
     });
 
     test("GET /api/products/:id - fetches a product by id", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
-        const targetProduct = await ProductModel.create({
+        const targetProduct = await createTestProduct({
             name: `${PRODUCT_TEST_PREFIX}single-item`,
             basePrice: 18,
             size: [2],
-            categories: ["Pizza"],
-            available: true,
             productImages: ["https://example.com/single.png"],
-            description: "Single item",
-            suggestedQuantity: 1,
-            addons: []
+            description: "Single item"
         });
 
         const response = await fetch(`${baseUrl}/${targetProduct._id}`, {
@@ -222,27 +187,13 @@ describe("Product routes", () => {
     });
 
     test("PATCH /api/products/:id - updates a product", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
-        const targetProduct = await ProductModel.create({
+        const targetProduct = await createTestProduct({
             name: `${PRODUCT_TEST_PREFIX}update-item`,
             basePrice: 22,
-            size: [1],
-            categories: ["Pizza"],
-            available: true,
             productImages: ["https://example.com/update.png"],
-            description: "Before update",
-            suggestedQuantity: 1,
-            addons: []
+            description: "Before update"
         });
 
         const response = await fetch(`${baseUrl}/${targetProduct._id}`, {
@@ -270,17 +221,29 @@ describe("Product routes", () => {
         assert.equal(dbProduct.available, false);
     });
 
-    test("POST /api/products - attaches pre-uploaded images from uploadSessionId", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
+    test("DELETE /api/products/:id - removes a product", async () => {
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
+
+        const targetProduct = await createTestProduct({
+            name: `${PRODUCT_TEST_PREFIX}delete-item`,
+            basePrice: 12,
+            description: "Delete item"
         });
+
+        const response = await fetch(`${baseUrl}/${targetProduct._id}`, {
+            method: "DELETE",
+            headers: {
+                authorization: await createAuthHeader(adminUser)
+            }
+        });
+
+        assert.equal(response.status, 204);
+        const dbProduct = await ProductModel.findById(targetProduct._id).exec();
+        assert.equal(dbProduct, null);
+    });
+
+    test("POST /api/products - attaches pre-uploaded images from uploadSessionId", async () => {
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
         const imageUrls = [
             "https://cdn.example.com/a.jpg",
@@ -317,16 +280,7 @@ describe("Product routes", () => {
     });
 
     test("POST /api/products - rejects an invalid or expired uploadSessionId", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
         const response = await fetch(baseUrl, {
             method: "POST",
@@ -351,16 +305,7 @@ describe("Product routes", () => {
     });
 
     test("POST /api/products - creates a product with no images when uploadSessionId is omitted", async () => {
-        const adminUser = await UserModel.create({
-            role: "admin",
-            name: `Admin Product ${Date.now()}`,
-            email: `admin-product-route-${Date.now()}@example.com`,
-            username: `admin-product-route-${Date.now()}`,
-            authProvider: "local",
-            authProviderUserId: `admin-product-route-${Date.now()}`,
-            password: "secure-password",
-            emailVerified: true
-        });
+        const adminUser = await createTestAdminUser("admin-product-route-", "Admin Product");
 
         const response = await fetch(baseUrl, {
             method: "POST",
