@@ -272,9 +272,8 @@ export const openApiDocument = {
       get: {
         summary: "Retrieve a locally uploaded temporary image (development only)",
         description:
-          "Streams an image file from the local uploads/temp-catering directory. Available only outside of production so the frontend can retrieve locally uploaded images during development.",
+          "Streams an image file from the local uploads/temp-catering directory. Available only when NODE_ENV=development so the frontend can retrieve locally uploaded images during development.",
         tags: ["uploads"],
-        security: [{ bearerAuth: [] }],
         parameters: [
           {
             name: "filename",
@@ -294,8 +293,7 @@ export const openApiDocument = {
             }
           },
           400: { $ref: "#/components/responses/BadRequest" },
-          401: { $ref: "#/components/responses/Unauthorized" },
-          404: { description: "Image not found or endpoint disabled in production" }
+          404: { description: "Image not found or endpoint disabled outside development" }
         }
       }
     },

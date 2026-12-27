@@ -13,8 +13,9 @@ the product form is submitted:
 `POST /api/uploads/temp` and `POST /api/products` are admin only
 (`authMiddleware` + `isAdminMiddleware`).
 
-In development / non-production environments, locally uploaded images are served
-via `GET /api/uploads/temp-catering/:filename` (protected by `authMiddleware`).
+In development, locally uploaded images are served
+via `GET /api/uploads/temp-catering/:filename`. This endpoint is intentionally
+unauthenticated so browsers can load images through an `<img src>` URL.
 
 ## Endpoints
 
@@ -51,8 +52,8 @@ Errors:
 ### GET /api/uploads/temp-catering/:filename (Development Only)
 
 Streams a locally stored image from `uploads/temp-catering/<filename>`. This
-endpoint is only registered outside of production (`NODE_ENV !== "production"`)
-and requires a valid access token (`authMiddleware`). Sets
+endpoint is only registered in development (`NODE_ENV=development`)
+and does not require authentication. Sets
 `Cross-Origin-Resource-Policy: cross-origin` so the frontend can display the
 image across origins in development.
 
@@ -61,8 +62,7 @@ Errors:
 | Status | Cause                                                       |
 | ------ | ----------------------------------------------------------- |
 | 400    | Invalid filename                                            |
-| 401    | Missing/invalid access token                                |
-| 404    | File does not exist or endpoint is called in `production`   |
+| 404    | File does not exist or endpoint is called outside development |
 
 ### POST /api/products
 
@@ -156,8 +156,8 @@ npm test
   resolving local temporary image paths.
 - `src/routes/__tests__/upload.test.ts` — integration tests hitting
   `POST /api/uploads/temp` and `GET /api/uploads/temp-catering/:filename`
-  against the test database and Redis (covering admin/authenticated access,
-  missing files, and production environment gating).
+  against the test database and Redis (covering admin access, anonymous image
+  retrieval, missing files, and non-development environment gating).
 - `src/routes/__tests__/product.test.ts` — covers product creation with a valid
   `uploadSessionId` (images attached, key deleted), an expired session (`400`),
   and no session (`201`).

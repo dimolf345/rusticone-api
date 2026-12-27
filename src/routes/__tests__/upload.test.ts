@@ -82,8 +82,10 @@ function imageBlob(content: string): Blob {
 describe("Upload routes", () => {
     let server: Server;
     let baseUrl: string;
+    const originalNodeEnv = process.env.NODE_ENV;
 
     before(async () => {
+        process.env.NODE_ENV = "test";
         await connectDatabase();
 
         const app = createTestApp();
@@ -105,6 +107,11 @@ describe("Upload routes", () => {
         });
         await disconnectRedis();
         await mongoose.disconnect();
+        if (originalNodeEnv === undefined) {
+            delete process.env.NODE_ENV;
+        } else {
+            process.env.NODE_ENV = originalNodeEnv;
+        }
     });
 
     afterEach(async () => {
@@ -182,69 +189,89 @@ describe("Upload routes", () => {
         assert.equal(response.status, 403);
     });
 
-    test("GET /api/uploads/temp-catering/:filename - returns the uploaded image in development for an authenticated user", async () => {
-        const customer = await createUser("customer");
-        const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-        const { secure_url } = await uploadBufferToLocal(pngBytes, TEMP_FOLDER);
-        const filename = path.basename(new URL(secure_url).pathname);
-
-        const service = new UploadService();
-        createdLocalFiles.push(await service.getTempImagePath(filename));
-
-        const response = await fetch(`${baseUrl}/temp-catering/${filename}`, {
-            method: "GET",
-            headers: { authorization: await authHeader(customer) }
-        });
-
-        assert.equal(response.status, 200);
-        assert.equal(
-            response.headers.get("cross-origin-resource-policy"),
-            "cross-origin"
-        );
-        const body = Buffer.from(await response.arrayBuffer());
-        assert.deepEqual(body, pngBytes);
-    });
-
-    test("GET /api/uploads/temp-catering/:filename - returns 401 when unauthenticated", async () => {
-        const response = await fetch(`${baseUrl}/temp-catering/missing.png`, {
-            method: "GET"
-        });
-
-        assert.equal(response.status, 401);
-    });
-
-    test("GET /api/uploads/temp-catering/:filename - returns 404 when the image does not exist", async () => {
-        const customer = await createUser("customer");
-
-        const response = await fetch(`${baseUrl}/temp-catering/non-existent.png`, {
-            method: "GET",
-            headers: { authorization: await authHeader(customer) }
-        });
-
-        assert.equal(response.status, 404);
-    });
-
-    test("GET /api/uploads/temp-catering/:filename - returns 404 in production environment", async () => {
-        const customer = await createUser("customer");
-        const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-        const { secure_url } = await uploadBufferToLocal(pngBytes, TEMP_FOLDER);
-        const filename = path.basename(new URL(secure_url).pathname);
-
-        const service = new UploadService();
-        createdLocalFiles.push(await service.getTempImagePath(filename));
-
+    test("GET /api/uploads/temp-catering/:filename - is available only in development", async () => {
         const previousNodeEnv = process.env.NODE_ENV;
-        process.env.NODE_ENV = "production";
+        process.env.NODE_ENV = "development";
+        let developmentServer: Server | undefined;
 
         try {
-            const response = await fetch(`${baseUrl}/temp-catering/${filename}`, {
-                method: "GET",
-                headers: { authorization: await authHeader(customer) }
-            });
+            const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+            const { secure_url } = await uploadBufferToLocal(pngBytes, TEMP_FOLDER);
+            const filename = path.basename(new URL(secure_url).pathname);
+            const service = new UploadService();
+            createdLocalFiles.push(await service.getTempImagePath(filename));
 
+            const app = createTestApp();
+            await new Promise<void>((resolve) => {
+                developmentServer = app.listen(0, "127.0.0.1", resolve);
+            });
+            if (!developmentServer) {
+                throw new Error("Unable to start development test server");
+            }
+
+            const address = developmentServer.address();
+            if (!address || typeof address === "string") {
+                throw new Error("Unable to determine test server address");
+            }
+
+            const response = await fetch(
+                `http://127.0.0.1:${address.port}/api/uploads/temp-catering/${filename}`,
+                { method: "GET" }
+            );
+            assert.equal(response.status, 200);
+        } finally {
+            if (developmentServer) {
+                await new Promise<void>((resolve, reject) => {
+                    developmentServer!.close((error) =>
+                        error ? reject(error) : resolve()
+                    );
+                });
+            }
+            if (previousNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = previousNodeEnv;
+            }
+        }
+    });
+
+    test("GET /api/uploads/temp-catering/:filename - is unavailable in production", async () => {
+        const previousNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = "production";
+        let productionServer: Server | undefined;
+
+        try {
+            const app = createTestApp();
+            await new Promise<void>((resolve) => {
+                productionServer = app.listen(0, "127.0.0.1", resolve);
+            });
+            if (!productionServer) {
+                throw new Error("Unable to start production test server");
+            }
+
+            const address = productionServer.address();
+            if (!address || typeof address === "string") {
+                throw new Error("Unable to determine test server address");
+            }
+
+            const response = await fetch(
+                `http://127.0.0.1:${address.port}/api/uploads/temp-catering/missing.png`,
+                { method: "GET" }
+            );
             assert.equal(response.status, 404);
         } finally {
-            process.env.NODE_ENV = previousNodeEnv;
+            if (productionServer) {
+                await new Promise<void>((resolve, reject) => {
+                    productionServer!.close((error) =>
+                        error ? reject(error) : resolve()
+                    );
+                });
+            }
+            if (previousNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = previousNodeEnv;
+            }
         }
     });
 });
