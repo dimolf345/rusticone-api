@@ -97,6 +97,30 @@ function mapTokenPayloadToProfile(payload: GoogleTokenPayload): IGoogleAuthProfi
     };
 }
 
+function normalizeGoogleUsername(value: string): string {
+    return value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ".")
+        .replace(/^\.+|\.+$/g, "");
+}
+
+async function createGoogleUsername(name: string, email: string): Promise<string> {
+    const baseUsername = normalizeGoogleUsername(name) ||
+        normalizeGoogleUsername(email.split("@", 1)[0]) ||
+        "google.user";
+    let username = baseUsername;
+    let suffix = 2;
+
+    while (await UserModel.exists({ username })) {
+        username = `${baseUsername}.${suffix}`;
+        suffix += 1;
+    }
+
+    return username;
+}
+
 export async function authenticateWithGoogle(
     idToken: string,
     dependencies: IGoogleAuthServiceDependencies = {}
@@ -137,6 +161,7 @@ export async function authenticateWithGoogle(
             role: USER_ROLES.Customer,
             email: profile.email,
             name: profile.name,
+            username: await createGoogleUsername(profile.name, profile.email),
             authProvider: AUTH_PROVIDERS.Google,
             authProviderUserId: profile.authProviderUserId,
             avatarUrl: profile.avatarUrl,
@@ -165,6 +190,7 @@ export async function authenticateWithGoogle(
         matchedUser.authProviderUserId = profile.authProviderUserId;
         matchedUser.email = profile.email;
         matchedUser.name = profile.name;
+        matchedUser.username ??= await createGoogleUsername(profile.name, profile.email);
         matchedUser.avatarUrl = profile.avatarUrl;
         matchedUser.emailVerified = profile.emailVerified;
         matchedUser.lastLoginAt = now;

@@ -42,7 +42,7 @@ interface IErrorResponse {
 const testGoogleProfile = {
   authProviderUserId: "google-user-123",
   email: "google@example.com",
-  name: "Google Customer",
+  name: "Luca Di Molfetta",
   avatarUrl: "https://example.com/avatar.png",
   emailVerified: true
 };
@@ -425,8 +425,35 @@ describe("authentication API", () => {
     const googleBody = (await googleResponse.json()) as IAuthResponse;
     assert.equal(googleBody.isNewUser, true);
     assert.equal(googleBody.user.authProvider, "google");
+    assert.equal(
+      (await UserModel.findOne({ email: testGoogleProfile.email }))?.username,
+      "luca.di.molfetta"
+    );
     assertNoRefreshToken(googleBody);
     assertRefreshCookie(getSetCookie(googleResponse));
+  });
+
+  test("Google sign-up adds a suffix when the name-based username is taken", async () => {
+    await UserModel.create({
+      role: "customer",
+      email: "existing@example.com",
+      name: "Existing Customer",
+      username: "luca.di.molfetta",
+      authProvider: "google",
+      authProviderUserId: "existing-google-user"
+    });
+
+    const response = await fetch(`${baseUrl}/api/auth/google`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: "valid-google-token" })
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(
+      (await UserModel.findOne({ email: testGoogleProfile.email }))?.username,
+      "luca.di.molfetta.2"
+    );
   });
 
   test("register persists a plus-address accepted by request validation", async () => {
