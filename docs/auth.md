@@ -7,7 +7,7 @@ Google sign-in uses the same cookie-based session model documented in [authentic
 1. The browser obtains a Google ID token.
 2. It sends `{ "idToken": "<google-id-token>" }` to `POST /api/auth/google`.
 3. The API verifies the token with `GOOGLE_CLIENT_ID` and reads the Google subject, email, name, avatar URL, and email-verification flag.
-4. The API finds the user by Google provider ID or email. It creates a customer for a new identity or updates the linked profile and `lastLoginAt` for an existing identity.
+4. The API finds the user by Google provider ID or email. For a new identity, it creates a customer with a username normalized from Google's name (for example, `Luca Di Molfetta` becomes `luca.di.molfetta`); if that username is already taken, a numeric suffix is added. It updates the linked profile and `lastLoginAt` for an existing identity.
 5. The API creates an independent refresh-token family. IP address and user agent are recorded only as observational metadata; Google login does not revoke sessions by IP.
 6. The response returns `message`, `accessToken`, `isNewUser`, and `user`. It never returns `refreshToken`; that credential is set as the `HttpOnly` `refreshToken` cookie.
 
